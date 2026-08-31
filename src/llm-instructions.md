@@ -23,7 +23,7 @@ WireLog is self-hosted. Examples use `https://wirelog.example.com`; replace it w
 ### Browser Script Tag
 
 ```html
-<script src="https://wirelog.example.com/public/wirelog.js" data-key="pk_YOUR_KEY"></script>
+<script src="https://wirelog.example.com/wirelog.js" data-key="pk_YOUR_KEY"></script>
 ```
 
 Auto-tracks `page_view` on load and SPA navigations. Auto-captures: url, previous_url, referrer, referring_domain, title, viewport, language, timezone, utm_source/medium/campaign/term/content, gclid, fbclid.
@@ -31,7 +31,7 @@ Auto-tracks `page_view` on load and SPA navigations. Auto-captures: url, previou
 | Attribute | Description |
 |-----------|-------------|
 | `data-key` | Public key (required) |
-| `data-host` | API URL override (defaults to script src origin) |
+| `data-host` | API URL override (defaults to where the script came from, path included) |
 | `data-consent` | `"true"` = require `wl.optIn()` before tracking |
 | `data-auto` | `"false"` = disable auto page_view |
 | `data-spa` | `"false"` = disable SPA navigation tracking |

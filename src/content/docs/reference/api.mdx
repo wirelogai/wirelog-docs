@@ -219,7 +219,7 @@ The limits that matter most:
 | `ip_rate_per_minute` | 1,000 requests per address and project |
 | `queries_per_minute`, `queries_per_hour` | 60 / 1,000 per project |
 | `retention_days` | `0`, which keeps events forever. At most 7,305 |
-| `ip_anonymization` | `none`; also `mask` or `hash` |
+| `ip_anonymization` | `none`; also `mask`, `hash`, or `drop`, which stores no address |
 | `allowed_origins` | None besides this server's own. `"*"` allows every site, and pages opened from a file |
 
 A rate limit of `0` refuses everything.
