@@ -3,7 +3,7 @@ title: "API Reference"
 description: "Complete HTTP API reference for WireLog."
 ---
 
-All requests and responses are JSON unless noted. API keys use `X-API-Key`; only public `pk_` tracking keys may use the `key` query parameter. Browser project APIs use the `wl_session` cookie.
+All requests and responses are JSON unless noted. API keys use `X-API-Key`; only public `pk_` tracking keys may use the `key` query parameter. The web UI uses the `wl_session` cookie.
 
 ## Public Endpoints
 
@@ -11,13 +11,12 @@ No authentication required.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `GET` | `/` | Landing page |
-| `GET` | `/login` | Login page |
-| `GET` | `/auth/github` | GitHub OAuth initiation |
-| `GET` | `/auth/github/cb` | GitHub OAuth callback |
-| `POST` | `/auth/logout` | Destroy session |
+| `GET` | `/login` | Sign-in page |
+| `POST` | `/login` | Sign in with the administrator password |
+| `POST` | `/logout` | End this browser's session |
 | `GET` | `/public/*` | Static assets (Script Tag, CSS) |
-| `GET` | `/llms.txt` | LLM-readable site summary |
+| `GET` | `/healthz` | `ok` while the server runs |
+| `GET` | `/readyz` | `ready`, or `503` with what is not ready. With `Accept: application/json`, also whether backups work and the disk is nearly full |
 
 ---
 
@@ -61,7 +60,7 @@ Batch:
 {"accepted": 2}
 ```
 
-Invalid events in a batch are silently skipped.
+Invalid events in a batch are silently skipped. IDs may have at most 512 bytes. A `time` before 2015 or more than a day ahead is replaced by the server's, and with a public key also one more than 30 days old. Send older events with a secret key or an access token.
 
 ---
 
@@ -73,9 +72,9 @@ Bind a device to a user. Update user profile properties.
 
 ```json
 {
-  "user_id": "alice@acme.org",
+  "user_id": "alice@example.com",
   "device_id": "dev_123",
-  "user_properties": {"email": "alice@acme.org", "plan": "pro"},
+  "user_properties": {"email": "alice@example.com", "plan": "pro"},
   "user_property_ops": {
     "$set": {"plan": "pro"},
     "$set_once": {"signup_source": "ads"},
@@ -90,6 +89,8 @@ Bind a device to a user. Update user profile properties.
 ```json
 {"ok": true}
 ```
+
+A public key can link any device to any user and set any profile property, except one that was last written with a secret key or an access token. Such a change is left out without an error. Everyone who opens your page can read its public key, so send what you rely on, such as `email` or `plan`, from your server.
 
 ---
 
@@ -135,88 +136,52 @@ Mode-specific metadata is additive and optional. Funnel JSON responses include:
 }
 ```
 
+Its rows count users by `level`, the furthest step they reached. `level` 1 is the first name in `funnel_steps`.
+
 ---
 
 ### PUT /api/dashboard-sync/\{dashboardKey\}
 
 Sync validated dashboard YAML into the API credential's project. The route accepts no project ID; tenant scope comes only from the authenticated key.
 
-Omitted visibility defaults from the credential only when creating a dashboard. Re-sync preserves existing visibility unless `personal` or `project` is sent explicitly.
-
 **Auth:** `sk_` or `aat_` with `dashboards` scope. `pk_` and `ak_` are rejected.
 
 ```json
 {
-  "source_yaml": "version: 1\nid: product-growth\ntitle: Product Growth\n...",
-  "visibility": "personal"
+  "source_yaml": "version: 1\nid: product-growth\ntitle: Product Growth\n..."
 }
 ```
 
-The server strictly validates YAML and stores immutable content versions. The response includes `changed` for a new version and `metadata_changed` for a visibility-only update.
+The server strictly validates YAML and stores immutable content versions. The response includes `changed` for a new version. Every dashboard belongs to its project; `visibility` from older CLIs is accepted and stored as `project`.
+
+A project holds at most 100 dashboards and 10 MB with all their versions. When it is full, the server answers `403`.
+
+### DELETE /api/dashboard-sync/\{dashboardKey\}
+
+Delete a dashboard and all its versions, with the same keys. Returns `204`, or `404` if the project has no such dashboard.
 
 ---
 
-## Session-Authenticated API
+## Projects
 
-Session routes require the `wl_session` cookie (set by GitHub OAuth login). Missing sessions return JSON `401`, and unsafe cross-origin session requests are denied.
+The same project routes are mounted twice:
 
-### Organizations
+- `/api/admin/projects` for programs, with the instance admin key (`ak_`) in the `X-API-Key` header. Create the key under Instance settings in the web UI.
+- `/api/projects` for the web UI, with the `wl_session` cookie. Missing sessions return JSON `401`, and unsafe cross-origin requests are denied.
 
-**GET /api/orgs** -- List user's orgs.
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/api/admin/projects` | List projects |
+| `POST` | `/api/admin/projects` | Create a project |
+| `GET` | `/api/admin/projects/{projectID}` | Get a project |
+| `DELETE` | `/api/admin/projects/{projectID}` | Delete a project and all its data |
+| `POST` | `/api/admin/projects/{projectID}/rotate-secret-key` | Replace the default `sk_` key; the public key is unchanged |
+| `POST` | `/api/admin/projects/{projectID}/rotate-public-key` | Replace the default `pk_` key and return the new `public_key`. Pages and apps with the old key stop sending events at once |
+| `GET` | `/api/admin/projects/{projectID}/usage` | Daily usage. `?from=YYYY-MM-DD&to=YYYY-MM-DD`, defaults to the current month |
 
-**POST /api/orgs** -- Create org.
+Create takes `{"name": "My App"}`. Create and rotate return `secret_key`; it is stored hashed and never shown again. Other responses hold `id`, `name`, `public_key`, and `created_at`.
 
-```json
-{"name": "Acme Corp"}
-```
-
-**GET /api/orgs/\{orgID\}** -- Get org details.
-
-**POST /api/orgs/\{orgID\}/rotate-admin-key** -- Owner only. Rotate the org admin key (`ak_`).
-
-```json
-{"admin_key": "ak_..."}
-```
-
----
-
-### Members, Invitations, and Domains
-
-Owners can manage team access:
-
-- `GET /api/orgs/{orgID}/members`
-- `PATCH /api/orgs/{orgID}/members/{userID}` with `{"role":"owner|admin|member"}`
-- `DELETE /api/orgs/{orgID}/members/{userID}`
-- `POST /api/orgs/{orgID}/invitations` with `{"email":"person@example.com","role":"member|admin"}`
-- `POST /api/invitations/{token}/accept`
-- `POST /api/orgs/{orgID}/domains` with `{"domain":"example.com"}`
-- `POST /api/orgs/{orgID}/domains/{domainID}/verify`
-
-Domain verification expects TXT `_wirelog-verify.<domain>` with value `wirelog-verification=<token>`.
-
----
-
-### Projects
-
-**GET /api/orgs/\{orgID\}/projects** -- List org projects.
-
-**POST /api/orgs/\{orgID\}/projects** -- Admin/owner. Create project.
-
-```json
-{"name": "My App"}
-```
-
-Returns project with `public_key` (`pk_`). `secret_key` (`sk_`) is omitted for members.
-
-**GET /api/projects/\{projectID\}** -- Get project. Includes role/capabilities; `secret_key` is omitted for members.
-
-**POST /api/projects/\{projectID\}/query** -- Session-authenticated query route for members/admins/owners.
-
-**GET /api/projects/\{projectID\}/dashboards** -- List shared dashboards plus the current user's personal dashboards.
-
-**GET /api/projects/\{projectID\}/dashboards/\{dashboardID\}** -- Get one visible dashboard's validated current config.
-
-**DELETE /api/projects/\{projectID\}** -- Owner only. Delete project permanently.
+Delete needs the project's name twice, and both must match exactly:
 
 ```json
 {
@@ -225,38 +190,121 @@ Returns project with `public_key` (`pk_`). `secret_key` (`sk_`) is omitted for m
 }
 ```
 
-Both fields must match exactly. Deletes project and all associated data.
+---
 
-**POST /api/projects/\{projectID\}/rotate-secret-key** -- Admin/owner. Rotate `sk_` key. Public key unchanged.
+## Policies
+
+Rate limits, size limits, retention, and switches. These need the instance admin key (`ak_`) in the `X-API-Key` header.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/api/admin/policy` | The instance-wide policy |
+| `PUT` | `/api/admin/policy` | Replace it |
+| `GET` | `/api/admin/projects/\{projectID\}/policy` | One project's policy, which overrides the instance-wide one |
+| `PUT` | `/api/admin/projects/\{projectID\}/policy` | Replace it |
+
+```bash
+curl -X PUT -H "X-API-Key: ak_..." http://localhost:3000/api/admin/policy \
+  -d '{"retention_days": 365, "bytes_per_day": 20000000000}'
+```
+
+`PUT` replaces every field that was set, so send all you want to keep; `{}` goes back to the defaults. A change takes effect at once. The answer holds the fields that are set in `policy` and all of them, with their current values, in `effective`.
+
+The limits that matter most:
+
+| Field | Default |
+|-------|---------|
+| `events_per_minute`, `events_per_hour`, `events_per_day` | 10,000 / 500,000 / 10,000,000 per project |
+| `bytes_per_day` | 5,000,000,000 bytes of request bodies per project |
+| `ip_rate_per_minute` | 1,000 requests per address and project |
+| `queries_per_minute`, `queries_per_hour` | 60 / 1,000 per project |
+| `retention_days` | `0`, which keeps events forever. At most 7,305 |
+| `ip_anonymization` | `none`; also `mask` or `hash` |
+| `allowed_origins` | None besides this server's own. `"*"` allows every site, and pages opened from a file |
+
+A rate limit of `0` refuses everything.
 
 ---
 
-### Access Tokens
+## Backups
 
-**POST /api/projects/\{projectID\}/tokens** -- Create scoped access token.
+These need the instance admin key (`ak_`) in the `X-API-Key` header.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/api/admin/backup` | How backups are doing. `erasures_waiting` counts user erasures the bucket does not hold yet |
+| `POST` | `/api/admin/backup` | Start a backup. Returns `202` at once; it is done when `running` is false |
 
 ```json
 {
-  "name": "cli-dashboard",
-  "kind": "personal",
+  "state": "ok",
+  "running": false,
+  "last_success": "2026-01-15T10:30:00Z",
+  "last_backup": "20260115T102958Z",
+  "last_kind": "differential",
+  "next_at": "2026-01-15T16:30:00Z",
+  "bucket": "ACCOUNT.r2.cloudflarestorage.com/BUCKET/wirelog",
+  "erasures_waiting": 0
+}
+```
+
+`state` is `disabled`, `pending`, `ok`, `late`, or `failing`, with the reason in `error`. `POST` returns `409` when no bucket is set or it cannot be used.
+
+---
+
+## Web UI API
+
+These routes need the `wl_session` cookie.
+
+**POST /api/instance/admin-key** -- Create or replace the instance admin key. Returns it once, and the previous key stops working.
+
+```json
+{"admin_key": "ak_..."}
+```
+
+**POST /api/projects/\{projectID\}/query** -- Same as `POST /query`.
+
+**GET /api/projects/\{projectID\}/dashboards** -- List the project's dashboards.
+
+**GET /api/projects/\{projectID\}/dashboards/\{dashboardID\}** -- Get one dashboard's validated current config.
+
+### Additional Project Keys
+
+A project can have up to 50 additional named `pk_`/`sk_` keys alongside its default pair, for example one per app or environment. Each one has the same scopes as the default key of its kind and can be revoked on its own.
+
+**POST /api/projects/\{projectID\}/keys** -- Create a key.
+
+```json
+{ "name": "iOS app", "kind": "public" }
+```
+
+`kind` is `public` (`pk_`, sends events and sets user profiles) or `secret` (`sk_`, full project access). The response includes the raw `key` once; secret keys are stored hashed and cannot be shown again.
+
+**GET /api/projects/\{projectID\}/keys** -- List additional keys with `id`, `name`, `kind`, `key_hint` (the full key for public keys, a prefix for secret keys), `created_at`, and `last_used_at`.
+
+**DELETE /api/projects/\{projectID\}/keys/\{keyID\}** -- Revoke a key; it stops working immediately. Rotating the default secret key does not affect additional keys.
+
+### Access Tokens
+
+**POST /api/projects/\{projectID\}/tokens** -- Create an access token.
+
+```json
+{
+  "name": "laptop CLI",
   "scopes": ["query", "dashboards"],
   "expires_in": "720h"
 }
 ```
 
-Members can create personal tokens with `query` and/or `dashboards`. Admins/owners can create service tokens; owner role is required for `admin` scope. Returns the raw token once. It cannot be retrieved again.
+`scopes` is any of `track`, `query`, `admin`, and `dashboards`. `expires_in` is optional. Returns the raw token once. It cannot be retrieved again.
 
-**GET /api/projects/\{projectID\}/tokens** -- Members see their own token metadata. Admins/owners see project token metadata.
+**GET /api/projects/\{projectID\}/tokens** -- List tokens, without the raw values.
 
-**DELETE /api/projects/\{projectID\}/tokens/\{tokenID\}** -- Revoke own token, or any project token as admin/owner.
-
-**GET /api/me/tokens** -- List your personal tokens.
-
-**DELETE /api/me/tokens/\{tokenID\}** -- Revoke your personal token.
+**DELETE /api/projects/\{projectID\}/tokens/\{tokenID\}** -- Revoke a token; it stops working immediately.
 
 ---
 
-### Choices
+## Choices
 
 Choices use the normal ingest and query APIs. SDKs emit `wirelog.exposure`
 events through `/track`; results are queried through `/query`.
@@ -271,36 +319,21 @@ Choice result packets include `choice_key`, `conversion_event`, `variants`,
 
 ---
 
-### Usage
-
-**GET /api/projects/\{projectID\}/usage** -- Daily usage stats.
-
-Query params: `?from=YYYY-MM-DD&to=YYYY-MM-DD`. Defaults to current month.
-
----
-
-## Admin API
-
-Auth: org admin key (`ak_`) via `X-API-Key` header. All routes under `/api/admin/*`.
-
-| Method | Path | Description |
-|--------|------|-------------|
-| `GET` | `/api/admin/projects` | List org projects |
-| `POST` | `/api/admin/projects` | Create project |
-| `GET` | `/api/admin/projects/{projectID}` | Get project (includes keys) |
-| `DELETE` | `/api/admin/projects/{projectID}` | Delete project (same confirmation body as session API) |
-| `POST` | `/api/admin/projects/{projectID}/rotate-secret-key` | Rotate `sk_` key |
-| `GET` | `/api/admin/projects/{projectID}/usage` | Daily usage stats |
-
----
-
 ## GDPR
 
 Auth: `sk_` or `aat_` with `admin` scope via `X-API-Key` header.
 
-**DELETE /api/gdpr/users/\{userID\}** -- Delete all user data: events, identity mappings, and profile rows. Logged to audit trail.
+**DELETE /api/gdpr/users/\{userID\}** -- Delete everything stored about a user: events, sessions, profile, and device links, and what the linked devices sent before the user was known. Data that arrives later is new and stays. Logged to audit trail. Percent-encode the ID, for example `org%2F1`. The answer has a `count` of removed records and a `status`:
 
-**GET /api/gdpr/users/\{userID\}/export** -- Stream all user events as NDJSON. Logged to audit trail.
+- `deleted` (200): done.
+- `nothing_found` (200): nothing is stored for this ID.
+- `waiting_for_bucket` (202): removed here, but not yet recorded in the backup bucket. Restoring a backup now would bring the user back. WireLog keeps trying.
+
+After a `500`, not everything is deleted: send the request again.
+
+**GET /api/gdpr/users/\{userID\}/export** -- Stream everything stored about a user as NDJSON. `record` says what a line is: `profile`, `device`, or `event`. Logged to audit trail for a year. `404` when nothing is stored.
+
+Each project may send 60 of these requests a minute. One export runs at a time for a project, and two for the whole server; others get `429` with `Retry-After`.
 
 ---
 
@@ -309,14 +342,14 @@ Auth: `sk_` or `aat_` with `admin` scope via `X-API-Key` header.
 | Prefix | Type | Scopes | Client-safe? |
 |--------|------|--------|--------------|
 | `pk_` | Public key | `track` | Yes |
-| `sk_` | Secret key | `track`, `query`, `admin` | No |
-| `ak_` | Admin key | org admin | No |
+| `sk_` | Secret key | `track`, `query`, `admin`, `dashboards` | No |
+| `ak_` | Admin key | manage every project | No |
 | `aat_` | Access token | custom per-token | Depends on scopes |
 
 - `pk_` keys are safe to expose in client-side code. They can ingest events.
 - `sk_` keys have full project access. Never expose in browsers or public repos.
-- `ak_` keys have org-level admin access. Never expose in client code.
-- `aat_` tokens are hashed before storage. The raw token is shown once at creation.
+- The `ak_` key can create and delete projects and change policies. Never expose it in client code.
+- `sk_`, `ak_`, and `aat_` keys are stored hashed and shown once, when they are made.
 
 ---
 
@@ -332,9 +365,9 @@ All errors return:
 |------|---------|
 | `400` | Bad request |
 | `401` | Missing or invalid authentication |
-| `403` | Insufficient scope or limit reached |
+| `403` | Insufficient scope, origin not allowed, or limit reached |
 | `404` | Not found |
 | `413` | Payload too large |
-| `429` | Rate limited (includes `Retry-After: 60` header) |
-| `503` | Feature disabled |
+| `429` | Rate limited, or too many queries, exports, or unread large answers. `Retry-After` says how many seconds to wait |
+| `503` | Feature disabled, or not accepting events (includes a `Retry-After` header) |
 | `504` | Query timeout |

@@ -34,26 +34,27 @@ Storage engine: ClickHouse `ReplacingMergeTree(updated_at)`, ordered by `(projec
 
 ## user_profiles
 
-Latest user profile state per user. Updated by `/identify` calls.
+Latest user profile state per user. Updated by `/identify` calls, and by events that have `user_properties`: they are merged into the profile, and other properties stay as they are.
 
 | Column | Type | Notes |
 |--------|------|-------|
 | `email` | String | Extracted from user properties |
-| `email_domain` | String | Auto-extracted from `email` (e.g. `acme.org`) |
-| `first_seen` | DateTime64 | Set on first `/identify` call |
-| `last_seen` | DateTime64 | Updated on every `/identify` call |
+| `email_domain` | String | Auto-extracted from `email` (e.g. `example.com`) |
+| `first_seen` | DateTime64 | The earliest time the user was seen. Only moves back |
+| `last_seen` | DateTime64 | The latest. Only moves forward |
 | `user_properties` | Map(String, String) | Custom string properties |
 | `user_properties_num` | Map(String, Float64) | Custom numeric properties |
 | `user_properties_bool` | Map(String, UInt8) | Custom boolean properties |
+| `user_properties_protected` | Array(String) | Properties last written with a secret key or token. [A public key cannot change them](/identity/identify-api/#what-a-public-key-can-change) |
 
 Storage engine: ClickHouse `ReplacingMergeTree(updated_at)`, ordered by `(project_id, user_id)`.
 
 Profile fields are queryable via `user.KEY`:
 
 ```text
-* | where user.email_domain = "acme.org" | last 30d | count by event_type
+* | where user.email_domain = "example.com" | last 30d | count by event_type
 * | where user.plan = "enterprise" | last 12w | count by week
-users | where email_domain = "acme.org" | list
+users | where email_domain = "example.com" | list
 ```
 
 ## Pre-identify attribution
@@ -82,12 +83,12 @@ This means:
    -> track page_view, device_id="dev_abc"
 
 3. User signs up
-   -> POST /identify { user_id: "alice@acme.org", device_id: "dev_abc" }
+   -> POST /identify { user_id: "alice@example.com", device_id: "dev_abc" }
 
-4. All past events with device_id="dev_abc" now resolve to distinct_id="alice@acme.org"
+4. All past events with device_id="dev_abc" now resolve to distinct_id="alice@example.com"
 
 5. Query: signup | last 30d | unique distinct_id
-   -> Counts alice@acme.org once, including her anonymous session
+   -> Counts alice@example.com once, including her anonymous session
 ```
 
 ## Next steps

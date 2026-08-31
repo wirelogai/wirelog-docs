@@ -40,12 +40,12 @@ Track one or more events.
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `event_type` | string | Yes | Non-empty |
-| `user_id` | string | No | User identifier |
+| `user_id` | string | No | User identifier. IDs have at most 512 bytes |
 | `device_id` | string | No | Anonymous device identifier |
 | `session_id` | string | No | Session identifier |
-| `time` | string | No | RFC 3339. Defaults to server time |
+| `time` | string | No | RFC 3339. Server time is used if it is missing, before 2015, or more than a day ahead, and with a public key also if it is more than 30 days old |
 | `event_properties` | object | No | Arbitrary key-value pairs |
-| `user_properties` | object | No | Arbitrary key-value pairs |
+| `user_properties` | object | No | Stored with the event, and merged into the user's profile |
 | `insert_id` | string | No | Deduplication key. Auto-generated if omitted |
 | `library` | string | No | SDK identifier string |
 
@@ -76,6 +76,7 @@ Maximum 2000 events per batch.
 - Property count within `max_properties_count` / `max_user_props_count` limits
 - Property keys within `max_property_key_len`
 - Property values within `max_property_value_len`
+- `user_id`, `device_id`, `session_id`, and `insert_id` within 512 bytes each
 - Request body within `max_request_bytes` (413 if exceeded)
 - Batch size within `max_batch_size` (400 if exceeded)
 
@@ -89,7 +90,7 @@ Every event is enriched before storage:
 - **IP handling**: raw or anonymized per project policy
 - **Property normalization**: values split into typed buckets (string, numeric, boolean, null) for efficient querying
 - **Insert ID**: auto-generated (`evt_` + 16 random chars) if not provided
-- **Time**: parsed as RFC 3339. Falls back to server time if unparseable
+- **Time**: parsed as RFC 3339. Falls back to server time if it cannot be parsed, is before 2015, or is more than a day ahead. With a public key also if it is more than 30 days old: import older events with a secret key or an access token
 
 ### Deduplication
 
@@ -103,10 +104,10 @@ Bind a `device_id` to a `user_id` and upsert user profile properties. No event i
 
 ```json
 {
-  "user_id": "alice@acme.org",
+  "user_id": "alice@example.com",
   "device_id": "dev_abc",
   "user_properties": {
-    "email": "alice@acme.org",
+    "email": "alice@example.com",
     "plan": "pro"
   },
   "user_property_ops": {
@@ -145,6 +146,7 @@ Bind a `device_id` to a `user_id` and upsert user profile properties. No event i
 - Inserts/updates a row in `device_user_map` linking `device_id` to `user_id`
 - Upserts `user_profiles` with the provided properties and operations
 - `user_properties` (flat set) and `user_property_ops` can be used together
+- A public key cannot change properties that were last written with a secret key or token. See [what a public key can change](/identity/identify-api/#what-a-public-key-can-change)
 
 ---
 
@@ -196,11 +198,11 @@ All errors return JSON:
 
 | Status | Meaning |
 |---|---|
-| 400 | Bad request (invalid JSON, missing fields, batch too large) |
+| 400 | Bad request (invalid JSON, missing fields, batch or profile too large) |
 | 401 | Missing or invalid API key |
-| 403 | Insufficient scope or membership |
+| 403 | Insufficient scope or origin not allowed |
 | 404 | Not found |
 | 413 | Payload too large |
-| 429 | Rate limited. Includes `Retry-After: 60` header |
-| 503 | Feature disabled |
+| 429 | Rate limited, or too many queries or unread large answers. `Retry-After` says how many seconds to wait. A refused request uses nothing up |
+| 503 | Feature disabled, not accepting events, or a body that came too slowly (wait for `Retry-After`) |
 | 504 | Query timed out |

@@ -49,7 +49,7 @@ Requires `referrer` passed in `event_properties` at track time. The Script Tag d
 funnel <signup_event> -> <activation_event> | last 30d
 ```
 
-Two-step funnel. Returns user count at each step. Drop-off between steps = users who signed up but never activated.
+Two-step funnel. `level` is the furthest step that a user reached: level 1 = users who signed up but never activated, level 2 = users who activated. The activation rate is level 2 divided by both together. See [Reading the result](/query-language/sources/#reading-the-result).
 
 ### Multi-step funnel by platform
 
@@ -57,7 +57,7 @@ Two-step funnel. Returns user count at each step. Drop-off between steps = users
 funnel <signup_event> -> <activation_event> -> <purchase_event> | last 30d | by _platform
 ```
 
-Three-step funnel segmented by `web`, `android`, `ios`. Each platform gets independent step counts.
+Three-step funnel segmented by `web`, `android`, `ios`. Each platform gets its own rows.
 
 ### Funnel with completion window
 
@@ -72,7 +72,7 @@ Only counts users who activated within 7 days of signup. Default window is 30 da
 No built-in time-to-activate metric. Approximate it by querying user timelines:
 
 ```
-user "alice@acme.org" | last 90d | list
+user "alice@example.com" | last 90d | list
 ```
 
 Compare timestamps of the signup and activation events in the result. For aggregate time-to-activate across users, use the funnel with progressively tighter windows (`window 1d`, `window 3d`, `window 7d`) and compare conversion rates.
@@ -146,10 +146,10 @@ formula count(<purchase_event>) / count(<signup_event>) | last 12w | by week
 ### Activity by company
 
 ```
-* | where user.email_domain = "acme.org" | last 30d | count by event_type
+* | where user.email_domain = "example.com" | last 30d | count by event_type
 ```
 
-All events from users at a specific domain, broken down by type. Replace `"acme.org"` with the target company domain.
+All events from users at a specific domain, broken down by type. Replace `"example.com"` with the target company domain.
 
 ### Top companies by usage
 
@@ -162,7 +162,7 @@ Highest-volume companies by event count. Proxy for engagement and expansion pote
 ### Weekly active users per company
 
 ```
-* | where user.email_domain = "acme.org" | last 12w | unique distinct_id by week
+* | where user.email_domain = "example.com" | last 12w | unique distinct_id by week
 ```
 
 Unique users (stitched identity) per week at a specific company. Track seat expansion or contraction.
@@ -178,7 +178,7 @@ Weekly usage volume from enterprise-plan users. Requires `plan` set via `identif
 ### Per-user activity within a company
 
 ```
-<core_usage_event> | where user.email_domain = "acme.org" | last 12w | count by week, user.email
+<core_usage_event> | where user.email_domain = "example.com" | last 12w | count by week, user.email
 ```
 
 Identify champions (high usage) and inactive seats (zero rows) within an account.
@@ -220,7 +220,7 @@ Weekly active users on a specific plan. Track growth by tier.
 ### Single user timeline
 
 ```
-user "alice@acme.org" | last 90d | list
+user "alice@example.com" | last 90d | list
 ```
 
 All events for this user in reverse chronological order. Matches on stitched `distinct_id` -- anonymous events from before identification are included.
@@ -228,7 +228,7 @@ All events for this user in reverse chronological order. Matches on stitched `di
 ### User event breakdown
 
 ```
-user "alice@acme.org" | last 30d | count by event_type
+user "alice@example.com" | last 30d | count by event_type
 ```
 
 What event types did this user trigger, and how many times?
@@ -236,7 +236,7 @@ What event types did this user trigger, and how many times?
 ### User directory
 
 ```
-users | where email_domain = "acme.org" | list
+users | where email_domain = "example.com" | list
 ```
 
 List all user profiles from a specific domain. Returns `user_id`, `email`, `email_domain`, `first_seen`, `last_seen`, and custom properties.

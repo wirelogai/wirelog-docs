@@ -41,12 +41,22 @@ Operations are applied in order: `user_properties` (as `$set`) -> `$set` -> `$se
 {"ok": true}
 ```
 
+`400` means that nothing changed: the profile would have become larger than 64 KB, `$add` would have given a number that is not finite, or an ID has more than 512 bytes.
+
+## What a public key can change
+
+A public key can link any device to any user and set any profile property, except one that was last written with a secret key or an access token. Such a change is left out without an error. Everyone who opens your page can read its public key, so send what you rely on, such as `email` or `plan`, from your server.
+
+A property that only browsers ever set stays open to them. `$unset` with a secret key gives a protected property up again.
+
 ## Behavior
 
 - If `device_id` is present: upserts `device_user_map` (`device_id` -> `user_id`).
 - Always: loads existing profile, applies ops in order, upserts to `user_profiles`.
-- `email_domain` is auto-extracted from the `email` property (e.g. `alice@acme.org` -> `acme.org`).
-- `first_seen` is set on the first identify call for a user. `last_seen` is updated on every call.
+- `email_domain` is auto-extracted from the `email` property (e.g. `alice@example.com` -> `example.com`).
+- `first_seen` only moves back, and `last_seen` only forward. Events with `user_properties` count too.
+- Simultaneous calls all take effect, so `$add` can be used from several servers.
+- `$add` and `$unset` count toward the limit of 100 properties for each request (`max_user_props_count`).
 - No event is emitted. This is purely an identity/profile operation.
 
 ## Recommended profile fields
@@ -75,14 +85,14 @@ Operations are applied in order: `user_properties` (as `$set`) -> `$set` -> `$se
 ### Basic identify with device binding
 
 ```bash
-curl -X POST https://api.wirelog.ai/identify \
-  -H "X-API-Key: pk_YOUR_PUBLIC_KEY" \
+curl -X POST https://wirelog.example.com/identify \
+  -H "X-API-Key: ${WIRELOG_API_KEY}" \
   -H "Content-Type: application/json" \
   -d '{
-    "user_id": "alice@acme.org",
+    "user_id": "alice@example.com",
     "device_id": "dev_abc123",
     "user_properties": {
-      "email": "alice@acme.org",
+      "email": "alice@example.com",
       "plan": "pro"
     }
   }'
@@ -91,11 +101,11 @@ curl -X POST https://api.wirelog.ai/identify \
 ### Full property operations
 
 ```bash
-curl -X POST https://api.wirelog.ai/identify \
-  -H "X-API-Key: pk_YOUR_PUBLIC_KEY" \
+curl -X POST https://wirelog.example.com/identify \
+  -H "X-API-Key: ${WIRELOG_API_KEY}" \
   -H "Content-Type: application/json" \
   -d '{
-    "user_id": "alice@acme.org",
+    "user_id": "alice@example.com",
     "device_id": "dev_abc123",
     "user_property_ops": {
       "$set": {"plan": "enterprise", "company": "Acme Corp"},
@@ -109,11 +119,11 @@ curl -X POST https://api.wirelog.ai/identify \
 ### Profile update only (no device binding)
 
 ```bash
-curl -X POST https://api.wirelog.ai/identify \
-  -H "X-API-Key: sk_YOUR_SECRET_KEY" \
+curl -X POST https://wirelog.example.com/identify \
+  -H "X-API-Key: ${WIRELOG_API_KEY}" \
   -H "Content-Type: application/json" \
   -d '{
-    "user_id": "alice@acme.org",
+    "user_id": "alice@example.com",
     "user_property_ops": {
       "$set": {"account_tier": "enterprise"},
       "$add": {"api_calls": 42}
@@ -129,8 +139,8 @@ After identify, profile fields are available in queries via `user.KEY`:
 
 ```text
 * | where user.plan = "enterprise" | last 30d | count by event_type
-* | where user.email_domain = "acme.org" | last 7d | unique distinct_id
-users | where email_domain = "acme.org" | list
+* | where user.email_domain = "example.com" | last 7d | unique distinct_id
+users | where email_domain = "example.com" | list
 ```
 
 ## Next steps

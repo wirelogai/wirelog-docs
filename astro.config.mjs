@@ -3,6 +3,11 @@ import starlight from "@astrojs/starlight";
 
 export default defineConfig({
   site: "https://docs.wirelog.ai",
+  vite: {
+    build: {
+      reportCompressedSize: false,
+    },
+  },
   integrations: [
     starlight({
       title: "WireLog",
@@ -17,9 +22,13 @@ export default defineConfig({
         Footer: "./src/components/Footer.astro",
         PageTitle: "./src/components/PageTitle.astro",
       },
-      social: {
-        github: "https://github.com/wirelogai",
-      },
+      social: [
+        {
+          icon: "github",
+          label: "GitHub",
+          href: "https://github.com/wirelogai",
+        },
+      ],
       sidebar: [
         {
           label: "Getting Started",
@@ -76,33 +85,10 @@ export default defineConfig({
           items: [
             { label: "API Reference", slug: "reference/api" },
             { label: "CLI", slug: "reference/cli" },
-            { label: "Pricing", slug: "reference/pricing" },
           ],
         },
       ],
       head: [
-        {
-          tag: "link",
-          attrs: {
-            rel: "preconnect",
-            href: "https://fonts.googleapis.com",
-          },
-        },
-        {
-          tag: "link",
-          attrs: {
-            rel: "preconnect",
-            href: "https://fonts.gstatic.com",
-            crossorigin: true,
-          },
-        },
-        {
-          tag: "link",
-          attrs: {
-            rel: "stylesheet",
-            href: "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap",
-          },
-        },
         {
           tag: "meta",
           attrs: {

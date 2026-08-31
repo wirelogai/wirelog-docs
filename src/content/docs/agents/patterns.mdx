@@ -116,7 +116,7 @@ signup | where _platform = "web" | last 7d | count by day
 Agent drills into a specific user's activity timeline.
 
 ```text
-user "alice@acme.org" | last 30d | list
+user "alice@example.com" | last 30d | list
 ```
 
 Returns all events for that user in chronological order. The agent reads the timeline, identifies patterns, and answers questions: "Alice signed up on Feb 1, activated on Feb 3, but hasn't returned since Feb 10."
@@ -124,8 +124,8 @@ Returns all events for that user in chronological order. The agent reads the tim
 Drill into a company:
 
 ```text
-* | where user.email_domain = "acme.org" | last 30d | count by event_type
-* | where user.email_domain = "acme.org" | last 30d | unique distinct_id
+* | where user.email_domain = "example.com" | last 30d | count by event_type
+* | where user.email_domain = "example.com" | last 30d | unique distinct_id
 ```
 
 ## Pattern 5: Automated funnel analysis
@@ -146,7 +146,7 @@ funnel signup -> activate -> purchase | last 30d | by _platform
 funnel signup -> activate -> purchase | last 30d | by user.acquisition_channel
 ```
 
-The agent identifies the biggest drop-off, segments by relevant dimensions, and recommends action: "Activation is the bottleneck (66% -> 25%). Mobile users convert at half the rate of web. Prioritize mobile onboarding improvements."
+Each row counts the users whose furthest step was that `level`, so the agent adds up the levels from a step upwards to get how many reached it. It then identifies the biggest drop-off, segments by relevant dimensions, and recommends action: "Activation is the bottleneck (66% -> 25%). Mobile users convert at half the rate of web. Prioritize mobile onboarding improvements."
 
 ## Pattern 6: Feedback loops
 

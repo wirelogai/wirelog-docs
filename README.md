@@ -2,6 +2,8 @@
 
 Documentation site for [WireLog](https://wirelog.ai) — headless analytics for agents and LLMs.
 
+> **Release copy:** This repository is copied from [`docs-site`](https://github.com/wirelogai/wirelog/tree/main/docs-site) in the WireLog repository. Please open issues and pull requests there.
+
 Built with [Astro Starlight](https://starlight.astro.build/). Deployed to `docs.wirelog.ai`.
 
 ## Features
@@ -16,10 +18,10 @@ Built with [Astro Starlight](https://starlight.astro.build/). Deployed to `docs.
 ## Development
 
 ```bash
-npm install
-npm run dev      # Start dev server
-npm run build    # Build static site
-npm run preview  # Preview built site
+pnpm install
+pnpm dev      # Start dev server
+pnpm build    # Build static site
+pnpm preview  # Preview built site
 ```
 
 ## Structure
@@ -33,7 +35,7 @@ src/content/docs/
 ├── identity/              # Identity stitching, /identify API
 ├── agents/                # Skills, agent patterns
 ├── guides/                # SaaS metrics, migration from competitors
-└── reference/             # API reference, pricing
+└── reference/             # API, CLI, and dashboards reference
 ```
 
 ## Deployment

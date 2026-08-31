@@ -94,8 +94,8 @@ Counts only the listed paths. Equivalent SQL-style form: `in ("/","/pricing","/d
 ### Special-character event names
 
 ```
-landing:cta_click | last 7d | count
-"landing:cta_click" | last 7d | count
+checkout:started | last 7d | count
+"checkout:started" | last 7d | count
 ```
 
 Both direct and quoted source forms are supported for event names containing characters like `:`, `.`, and `/`.
@@ -124,7 +124,7 @@ AND logic within a single `where`. Multiple `| where` clauses are also AND-ed.
 funnel <signup_event> -> <activation_event> -> <purchase_event> | last 30d
 ```
 
-Returns step number and user count for each step. Step 1 = entered funnel, step 2 = completed second event, etc. Measures drop-off between steps.
+Returns a row for each `level`, the furthest step that users reached. Add up a level and all higher ones to get how many reached at least that step. See [Reading the result](/query-language/sources/#reading-the-result).
 
 ### Funnel with platform breakout
 
@@ -132,7 +132,7 @@ Returns step number and user count for each step. Step 1 = entered funnel, step 
 funnel <signup_event> -> <activation_event> -> <purchase_event> | last 30d | by _platform
 ```
 
-Same funnel, segmented by platform. Each platform gets its own set of step counts.
+Same funnel, segmented by platform. Each platform gets its own rows.
 
 ### Funnel with completion window
 
@@ -173,7 +173,7 @@ Monthly cohorts instead of weekly. Returns 6 monthly cohorts with up to 6 period
 ### Single user timeline
 
 ```
-user "alice@acme.org" | last 90d | list
+user "alice@example.com" | last 90d | list
 ```
 
 All events for this user in reverse chronological order. Matches on stitched `distinct_id`, so anonymous events from before identification are included.
@@ -181,7 +181,7 @@ All events for this user in reverse chronological order. Matches on stitched `di
 ### User event breakdown
 
 ```
-user "alice@acme.org" | last 30d | count by event_type
+user "alice@example.com" | last 30d | count by event_type
 ```
 
 What event types did this user trigger, and how many times?
@@ -189,10 +189,10 @@ What event types did this user trigger, and how many times?
 ### User directory listing
 
 ```
-users | where email_domain = "acme.org" | list
+users | where email_domain = "example.com" | list
 ```
 
-List all user profiles from the `acme.org` domain. Returns `user_id`, `email`, `email_domain`, `first_seen`, `last_seen`, and custom properties.
+List all user profiles from the `example.com` domain. Returns `user_id`, `email`, `email_domain`, `first_seen`, `last_seen`, and custom properties.
 
 <Aside type="note">
 `users` queries the `user_profiles` table. Profiles are populated by `identify()` calls. If a user has never been identified, they will not appear here.
@@ -211,10 +211,10 @@ How many users on each plan? Requires `plan` to be set via `identify()`.
 ### Company activity
 
 ```
-* | where user.email_domain = "acme.org" | last 30d | count by event_type
+* | where user.email_domain = "example.com" | last 30d | count by event_type
 ```
 
-All events from users at `acme.org`, broken down by type. Requires email to be set via `identify()`.
+All events from users at `example.com`, broken down by type. Requires email to be set via `identify()`.
 
 ### Top companies by active users
 
@@ -227,7 +227,7 @@ Which companies have the most event volume? Proxy for engagement.
 ### Per-user activity within a company
 
 ```
-<core_usage_event> | where user.email_domain = "acme.org" | last 12w | count by week, user.email
+<core_usage_event> | where user.email_domain = "example.com" | last 12w | count by week, user.email
 ```
 
 Weekly usage per user at a specific company. Useful for identifying champions and inactive seats.
@@ -289,9 +289,9 @@ Use this when spend events are server-originated but you still want latest stitc
 ### Latest event-derived state
 
 ```
-themeSwitch | latest event_properties.theme | count by last_value | top 10
-themeSwitch | last 30d | latest event_properties.theme | count by last_value
-themeSwitch | latest event_properties.theme | list
+theme_changed | latest event_properties.theme | count by last_value | top 10
+theme_changed | last 30d | latest event_properties.theme | count by last_value
+theme_changed | latest event_properties.theme | list
 ```
 
 Use this when a value is represented by setter/change events and you need one latest value per stitched user before aggregating. The default entity is stitched `distinct_id`; latest list rows return `entity`, `last_value`, and `set_at`.

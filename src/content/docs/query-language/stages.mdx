@@ -13,6 +13,8 @@ source | stage | stage | ...
 
 Stages are evaluated left-to-right. Order matters: `| where ... | last 7d | count by day` filters first, then restricts time, then aggregates.
 
+A query with a stage that its source doesn't use is refused with 400, for example `inspect * | where ...`, `funnel a -> b | count`, or `page_view | list | count`. The error says what works. Only `where` can be there more than once.
+
 ## where
 
 Filter rows by field conditions.
@@ -253,16 +255,16 @@ Use `latest` when the state exists only as setter/change events. If you control 
 
 ```
 # Most common latest theme in the default event window
-themeSwitch | latest event_properties.theme | count by last_value | top 10
+theme_changed | latest event_properties.theme | count by last_value | top 10
 
 # Latest theme changes in a specific window
-themeSwitch | last 30d | latest event_properties.theme | count by last_value
+theme_changed | last 30d | latest event_properties.theme | count by last_value
 
 # Account-level latest theme
-themeSwitch | latest event_properties.theme per event_properties.account_id | count by last_value
+theme_changed | latest event_properties.theme per event_properties.account_id | count by last_value
 
 # Raw latest rows
-themeSwitch | latest event_properties.theme | list
+theme_changed | latest event_properties.theme | list
 
 # Numeric latest value
 purchase | latest event_properties.amount | avg last_value
@@ -307,7 +309,7 @@ Default columns returned: `insert_id`, `event_type`, `time`, `user_id`, `device_
 
 When `list` follows `latest`, the result uses the latest-specific schema: `entity`, `last_value`, `set_at`.
 
-Results are ordered by `time DESC` (most recent first). Use `| limit N` to control how many rows.
+The most recent events come first, and for `users` those seen last, unless you add [`sort`](#sort). Use `| limit N` to control how many rows. `list` can't be combined with an aggregation.
 
 **Examples:**
 
@@ -316,10 +318,10 @@ Results are ordered by `time DESC` (most recent first). Use `| limit N` to contr
 error | last 24h | list
 
 # Raw events from a user
-user "alice@acme.org" | last 7d | list
+user "alice@example.com" | last 7d | list
 
 # User profiles as a list
-users | where email_domain = "acme.org" | list
+users | where email_domain = "example.com" | list
 ```
 
 ## sort
@@ -331,7 +333,7 @@ Order results by a field.
 | sort <field> asc
 ```
 
-Default direction is `desc` if omitted. Can sort by aggregation output columns (`count`, `unique_count`, `total`, etc.) or by data fields.
+Default direction is `desc` if omitted. Grouped results can be sorted by the fields after `by` and by the metric's column: `count`, `unique_count` for `unique`, `total` for `sum`, `average` for `avg`, and so on. Any other field gets a 400 that names the columns. `list` can be sorted by any field; properties that hold numbers are ordered as numbers, and rows without a value come last.
 
 **Examples:**
 
@@ -341,6 +343,9 @@ Default direction is `desc` if omitted. Can sort by aggregation output columns (
 
 # Sort by a field
 users | list | sort last_seen desc
+
+# The largest purchases
+purchase | last 30d | list | sort event_properties.amount desc | limit 10
 ```
 
 ## limit / top
@@ -352,9 +357,9 @@ Cap the number of result rows.
 | top <N>
 ```
 
-`top N` is shorthand for `| sort count desc | limit N` -- it sorts by the metric column descending and takes the first N rows. `limit N` only caps without reordering.
+Both mean the same. Without `sort`, grouped results have the highest value first, so `top 10` gives the 10 highest. Results grouped by time are in order of time.
 
-Maximum value: 10,000.
+Maximum value: 10,000. Both work with every source. Without either, a result with more than 10,000 rows is refused; see [Limits](/query-language/overview/#limits).
 
 **Examples:**
 
@@ -373,13 +378,13 @@ error | last 7d | list | limit 50
 
 ### window
 
-Set the funnel completion window. Only valid with `funnel` source.
+Set how long after its first step a funnel, or after its start a path, counts. [Choice results](#choice-specific-stages) use it too.
 
 ```
 | window <duration>
 ```
 
-Default: 30 days. Duration uses the same units as `last` (`m`, `h`, `d`, `w`).
+Default: 30 days for `funnel`, 1 hour for `paths`, and 7 days for choice results. Duration uses the same units as `last` (`m`, `h`, `d`, `w`).
 
 ### depth
 
@@ -389,7 +394,7 @@ Set the maximum path length. Only valid with `paths` source.
 | depth <N>
 ```
 
-Default: 5 steps.
+Default: 5 steps. Maximum: 20.
 
 ### by (standalone)
 

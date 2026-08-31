@@ -9,15 +9,13 @@ Track what users do. Let LLM agents query the data, find insights, and tell you 
 
 LLM agents are genuinely good at analyst work now. They can segment users, spot drop-offs, correlate trends with deploys, and prescribe actions -- across every metric, every morning, before you open your laptop. They just need data in a format they can read. WireLog gives them that: events in via HTTP, Markdown tables out via a pipe DSL.
 
-10M events free. $5 per million after that. No per-seat pricing. No "contact sales."
-
 ## Drop in a script tag
 
 One line. Automatic `page_view` tracking, session management, device identity, SPA navigation, UTM attribution. Done.
 
 ```html
 <script
-  src="https://cdn.wirelog.ai/public/wirelog.js"
+  src="https://wirelog.example.com/public/wirelog.js"
   data-key="pk_YOUR_PUBLIC_KEY"
 ></script>
 ```
@@ -31,15 +29,15 @@ Use the TypeScript client for typed events in your app. It shares identity with 
 ```ts
 import { wl } from "wirelog";
 
-wl.init({ apiKey: "pk_YOUR_PUBLIC_KEY" });
+wl.init({ apiKey: "pk_YOUR_PUBLIC_KEY", host: "https://wirelog.example.com" });
 
 wl.track({ event_type: "signup", event_properties: { plan: "pro" } });
 
-wl.identify({ user_id: "alice@acme.org", user_properties: { plan: "pro" } });
+wl.identify({ user_id: "alice@example.com", user_properties: { plan: "pro" } });
 ```
 
 ```bash
-npm install wirelog
+pnpm add wirelog
 ```
 
 Server-side works too -- TypeScript, Python, or Go. Pass `user_id` explicitly:
@@ -47,7 +45,7 @@ Server-side works too -- TypeScript, Python, or Go. Pass `user_id` explicitly:
 ```ts
 import { WireLog } from "wirelog";
 
-const client = new WireLog({ apiKey: "sk_YOUR_SECRET_KEY" });
+const client = new WireLog({ apiKey: "sk_YOUR_SECRET_KEY", host: "https://wirelog.example.com" });
 
 await client.track({
   event_type: "invoice.paid",
@@ -57,7 +55,10 @@ await client.track({
 ```
 
 ```go
-client := wirelog.New(wirelog.Config{APIKey: "sk_YOUR_SECRET_KEY"})
+client, err := wirelog.New(wirelog.Config{APIKey: "sk_YOUR_SECRET_KEY", Host: "https://wirelog.example.com"})
+if err != nil {
+    log.Fatal(err)
+}
 defer client.Close()
 
 client.Track(wirelog.Event{
@@ -123,8 +124,5 @@ No dashboard can do this. An agent can do it across every metric, every morning.
   </Card>
   <Card title="For Agents" icon="laptop">
     Claude Code skills, agent patterns. [Agent setup](/agents/overview)
-  </Card>
-  <Card title="Pricing" icon="approve-check">
-    10M events free. $5/million after. [See pricing](/reference/pricing)
   </Card>
 </CardGrid>

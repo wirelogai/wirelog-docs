@@ -32,12 +32,12 @@ Event names can include special characters such as `:`, `.`, and `/`.
 page_view | last 7d | count
 
 # Special-character event names
-landing:cta_click | last 7d | count
+checkout:started | last 7d | count
 docs.view | last 7d | count
 checkout/success | last 7d | count
 
 # Quoted source form
-"landing:cta_click" | last 7d | count
+"checkout:started" | last 7d | count
 
 # Daily count of all events, broken down by type
 * | last 30d | count by day, event_type
@@ -49,12 +49,12 @@ signup | where _platform = "web" | last 7d | list
 Fallback form when source parsing is ambiguous:
 
 ```
-* | where event_type = "landing:cta_click" | last 7d | count
+* | where event_type = "checkout:started" | last 7d | count
 ```
 
 ## Funnel
 
-Multi-step conversion analysis. Measures how many users complete each step in sequence.
+Multi-step conversion analysis. Counts users by the furthest step they reached.
 
 **Syntax:**
 
@@ -64,7 +64,7 @@ funnel <step1> -> <step2> -> <step3> [-> ...] [exclude <event>[, <event>...]]
 
 Requires at least 2 steps. Supports `| by <field>` for breakout by a dimension. Supports `| window <duration>` to set the completion window (default: 30 days).
 
-**Description:** Computes ordered funnel progression by stitched user (`distinct_id`) and returns step number + user count. Supports between-step exclusion via `exclude ...`: users are disqualified only when excluded events occur between completed steps.
+**Description:** Follows each stitched user (`distinct_id`) through the steps in order. Supports between-step exclusion via `exclude ...`: users are disqualified only when excluded events occur between completed steps.
 
 **Examples:**
 
@@ -81,6 +81,20 @@ funnel signup -> first_project -> first_query | last 90d | window 7d
 # Funnel with between-step exclusion
 funnel signup -> purchase exclude support_ticket | last 30d | window 7d
 ```
+
+### Reading the result
+
+`level` is the furthest step that a user reached, so every user is counted once, in one row. If 10 users sign up, 4 of them activate, and 3 of those purchase, `funnel signup -> activate -> purchase` answers:
+
+| level | users |
+|-------|-------|
+| 1     | 6     |
+| 2     | 1     |
+| 3     | 3     |
+
+To get how many reached at least a step, add up its row and those of all higher levels: 6 + 1 + 3 = 10 signed up, 1 + 3 = 4 activated, and 3 purchased. So 40% of signups activated. A level at which nobody stopped has no row. The funnel chart of a dashboard draws these sums.
+
+With `| by <field>`, each value has rows of its own. A user whose events have different values is counted once for each of them, so groups can add up to more than all users.
 
 <Aside type="note">
 Funnel steps must be event type names. The `by` stage is a standalone `| by field` (not `| count by`). Use it to break funnel results by a dimension like `_platform` or `_browser`.
@@ -245,10 +259,10 @@ The user ID must be quoted. Matches against `distinct_id` (stitched identity: `c
 
 ```
 # Last 90 days of activity for a user
-user "alice@acme.org" | last 90d | list
+user "alice@example.com" | last 90d | list
 
 # Count events by type for a user
-user "alice@acme.org" | last 30d | count by event_type
+user "alice@example.com" | last 30d | count by event_type
 
 # Recent events (default 30d, default list)
 user "u_abc123"
@@ -276,7 +290,7 @@ Available fields: `user_id`, `email`, `email_domain`, `first_seen`, `last_seen`,
 
 ```
 # List users from a specific domain
-users | where email_domain = "acme.org" | list
+users | where email_domain = "example.com" | list
 
 # Count users by email domain
 users | count by email_domain | top 20
@@ -302,7 +316,7 @@ Supported functions: `count`, `unique`, `sum`, `avg`. Supported operators: `+`, 
 
 **Description:** Each metric reference queries a specific event type. The formula combines them with arithmetic. Useful for conversion rates, ratios, and computed KPIs. For `sum` and `avg`, a second argument specifies the field. For `unique`, the field argument is optional (defaults to stitched identity when omitted).
 
-Supports `| by <granularity>` for time-series output.
+Supports `| by <granularity>` for time-series output; `| count by day` means the same as `| by day`.
 
 **Examples:**
 
@@ -375,7 +389,7 @@ inspect * | last 30d
 inspect signup | last 7d
 
 # Inspect with quoted event name
-inspect "landing:cta_click" | last 30d
+inspect "checkout:started" | last 30d
 ```
 
 <Aside type="tip">

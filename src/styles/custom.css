@@ -1,3 +1,17 @@
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/JetBrainsMono-Regular.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/JetBrainsMono-Bold.woff2") format("woff2");
+}
+
 /* WireLog docs theme — green-on-black terminal aesthetic.
  * Overrides Starlight defaults to match brand identity from branding.md.
  * Font: JetBrains Mono everywhere. Colors: #00ff88 green, #0a0a0a bg.

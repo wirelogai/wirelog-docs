@@ -16,10 +16,20 @@ go get github.com/wirelogai/wirelog-go
 ```go
 package main
 
-import "github.com/wirelogai/wirelog-go"
+import (
+    "log"
+
+    "github.com/wirelogai/wirelog-go"
+)
 
 func main() {
-    client := wirelog.New(wirelog.Config{APIKey: "sk_your_secret_key"})
+    client, err := wirelog.New(wirelog.Config{
+        APIKey: "sk_your_secret_key",
+        Host:   "https://wirelog.example.com",
+    })
+    if err != nil {
+        log.Fatal(err)
+    }
     defer client.Close()
 
     client.Track(wirelog.Event{
@@ -35,13 +45,13 @@ func main() {
 ## Config
 
 ```go
-wirelog.New(wirelog.Config{...})
+client, err := wirelog.New(wirelog.Config{...})
 ```
 
 | Field | Type | Default | Notes |
 |---|---|---|---|
 | `APIKey` | `string` | `WIRELOG_API_KEY` env var | `pk_`, `sk_`, or `aat_` |
-| `Host` | `string` | `WIRELOG_HOST` env var or `https://api.wirelog.ai` | API base URL |
+| `Host` | `string` | `WIRELOG_HOST` env var | Your WireLog server. Required: without it, `New` returns `ErrNoHost` |
 | `BatchSize` | `int` | `10` | Max events per batch. Capped at 2000 |
 | `FlushInterval` | `time.Duration` | `2s` | Max time between automatic flushes |
 | `QueueSize` | `int` | `10000` | In-memory event buffer capacity |
@@ -109,7 +119,7 @@ client.Flush(ctx)
 client.Close() error
 ```
 
-Flush remaining events and stop the background worker. After `Close()`, `Track()` calls are silently dropped. Idempotent.
+Flush remaining events and stop the background worker. Returns `ErrCloseTimeout` when events are still unsent after 10 seconds. After `Close()`, `Track()` calls are silently dropped. Idempotent.
 
 ```go
 defer client.Close()
@@ -153,9 +163,9 @@ Bind a device to a user and upsert profile properties.
 
 ```go
 result, err := client.Identify(ctx, wirelog.IdentifyParams{
-    UserID:   "alice@acme.org",
+    UserID:   "alice@example.com",
     DeviceID: "dev_abc",
-    UserProperties: map[string]any{"email": "alice@acme.org"},
+    UserProperties: map[string]any{"email": "alice@example.com"},
     UserPropertyOps: &wirelog.UserPropertyOps{
         Set:     map[string]any{"plan": "enterprise"},
         SetOnce: map[string]any{"signup_source": "ads"},
@@ -198,6 +208,7 @@ type Event struct {
 - Rate-limit and payload rejections are reported to `OnError`; inspect cumulative rate-limit drops with `RateLimitStats()`
 - Queue overflow: newest events are dropped; `ErrQueueFull` is reported to `OnError`
 - The background worker recovers from panics
+- Redirects are never followed, because that would send your key to another address. Set `Host` to the final address
 
 `Track()` is deliberately non-blocking and memory-bounded, so it does not offer
 durable delivery. Applications that cannot tolerate telemetry loss must monitor
@@ -223,8 +234,9 @@ if err != nil {
 `Track()` never returns errors. Background errors (failed flushes, dropped events) are reported via the `OnError` callback:
 
 ```go
-client := wirelog.New(wirelog.Config{
+client, err := wirelog.New(wirelog.Config{
     APIKey: "sk_your_key",
+    Host:   "https://wirelog.example.com",
     OnError: func(err error) {
         log.Printf("wirelog: %v", err)
     },
@@ -237,10 +249,13 @@ client := wirelog.New(wirelog.Config{
 
 | Error | When |
 |---|---|
-| `wirelog.ErrClosed` | Operation attempted on a closed client |
+| `wirelog.ErrNoHost` | `New` was called without a host |
+| `wirelog.ErrClosed` | Event dropped because `Track` was called after `Close` (via `OnError`) |
 | `wirelog.ErrQueueFull` | Event dropped because the queue is at capacity |
 | `wirelog.ErrRateLimited` | Event dropped by a configured burst or sustained limit |
-| `wirelog.ErrPayloadTooLarge` | Event dropped because it exceeded `MaxEventBytes` |
+| `wirelog.ErrPayloadTooLarge` | Event dropped because it exceeded `MaxEventBytes`, or can't be written as JSON |
+| `wirelog.ErrCloseTimeout` | `Close` gave up waiting after 10 seconds |
+| `wirelog.ErrResultTooLarge` | A query result is over 32 MiB. Use a smaller `WithLimit` and pages |
 
 ---
 

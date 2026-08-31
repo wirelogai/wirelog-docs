@@ -171,7 +171,7 @@ Access the `user_profiles` table for the latest user state. Populated by `identi
 | Field | Type | Description |
 |---|---|---|
 | `user.email` | string | Email address (set via identify) |
-| `user.email_domain` | string | Domain extracted from email (e.g. `acme.org`) |
+| `user.email_domain` | string | Domain extracted from email (e.g. `example.com`) |
 | `user.first_seen` | datetime | Timestamp of first event |
 | `user.last_seen` | datetime | Timestamp of most recent event |
 
@@ -205,7 +205,7 @@ These resolve to `user_properties['<key>']` on the `user_profiles` table.
 * | where user.plan = "enterprise" | last 30d | count by event_type
 
 # All events from a specific company
-* | where user.email_domain = "acme.org" | last 12w | count by week
+* | where user.email_domain = "example.com" | last 12w | count by week
 
 # User directory: list enterprise users
 users | where user.plan = "enterprise" | list
@@ -255,10 +255,10 @@ Use `user_last_session.*` when you want to filter events by each user's **latest
 
 ```
 # Backend spend attributed to latest browser/session region
-ai_usage_charged | where user_last_session.region = "DE" | last 30d | sum event_properties.amount
+purchase | where user_last_session.region = "DE" | last 30d | sum event_properties.amount
 
 # Campaign-attributed spend
-ai_usage_charged | where user_last_session.utm_source = "google" | last 30d | sum event_properties.amount
+purchase | where user_last_session.utm_source = "google" | last 30d | sum event_properties.amount
 ```
 
 ## Identity

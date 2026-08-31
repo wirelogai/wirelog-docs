@@ -16,7 +16,7 @@ pip install wirelog
 ```python
 from wirelog import WireLog
 
-wl = WireLog(api_key="sk_your_secret_key", host="https://yourhost.com")
+wl = WireLog(api_key="sk_your_secret_key", host="https://wirelog.example.com")
 
 # Track an event
 wl.track("page_view", user_id="alice", event_properties={"page": "/pricing"})
@@ -37,7 +37,7 @@ WireLog(api_key=None, host=None, timeout=30)
 | Parameter | Type | Default | Notes |
 |---|---|---|---|
 | `api_key` | `str \| None` | `WIRELOG_API_KEY` env var | `pk_`, `sk_`, or `aat_` |
-| `host` | `str \| None` | `WIRELOG_HOST` env var or `https://api.wirelog.ai` | API base URL |
+| `host` | `str \| None` | `WIRELOG_HOST` env var | Your WireLog server. Required: without it, or without `http://` or `https://`, the constructor raises `ValueError` |
 | `timeout` | `int` | `30` | HTTP timeout in seconds |
 
 ---
@@ -130,9 +130,9 @@ Binds `device_id` to `user_id` and upserts user profile properties. No event emi
 
 ```python
 wl.identify(
-    "alice@acme.org",
+    "alice@example.com",
     device_id="dev_abc",
-    user_properties={"email": "alice@acme.org"},
+    user_properties={"email": "alice@example.com"},
     user_property_ops={
         "$set": {"plan": "enterprise"},
         "$set_once": {"signup_source": "ads"},
@@ -142,19 +142,30 @@ wl.identify(
 )
 ```
 
+### flush() / close()
+
+```python
+wl.flush(timeout=30.0)
+wl.close()
+```
+
+`track()` buffers events and sends them in the background, every 2 seconds or 10 events. `flush()` sends the buffered ones now and returns whether they all left the buffer within `timeout` seconds. `close()` does the same for at most 10 seconds and stops the client. It also runs when the process exits normally. A client made before `fork()`, as with Gunicorn's `--preload`, works in every child.
+
 ---
 
 ## Error handling
 
-Non-2xx responses raise `WireLogError`.
+`query()`, `identify()`, and `track_batch()` raise `WireLogError` on non-2xx responses. `track()` never raises for a failed delivery; pass `on_error` to hear about those.
+
+Redirects are never followed, because that would send your key to another address. Set `host` to the final address.
 
 ```python
 from wirelog import WireLog, WireLogError
 
-wl = WireLog()
+wl = WireLog()  # reads WIRELOG_API_KEY and WIRELOG_HOST
 
 try:
-    wl.track("event")
+    wl.query("* | last 7d | count")
 except WireLogError as e:
     print(e.status)   # HTTP status code
     print(e)          # "WireLog API 401: {"error":"missing api key"}"

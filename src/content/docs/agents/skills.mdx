@@ -17,7 +17,7 @@ Covers:
 - All source types (`*`, event names, `funnel`, `retention`, `paths`, `sessions`, `user`, `users`, `formula`)
 - All stages (`where`, `last`, `from/to`, `count`, `unique`, `sum`, `avg`, `list`, `sort`, `limit`, `top`, `by`)
 - All fields (`event_type`, `distinct_id`, `event_properties.KEY`, `user.KEY`, system fields)
-- Special-character event sources (`landing:cta_click`, `docs.view`, `checkout/success`) and quoted source syntax
+- Special-character event sources (`checkout:started`, `docs.view`, `checkout/success`) and quoted source syntax
 - `where in` list literals in both forms: `in (...)` and `in [...]`
 - Identity stitching (`distinct_id = coalesce(user_id, mapped_user_id, device_id)`)
 - Discovery-first workflow (always run `* | last 30d | count by event_type | top 20` before writing event-specific queries)
@@ -48,28 +48,30 @@ Covers:
 
 ### wirelog-setup
 
-Teaches the agent how to set up a new WireLog project from scratch: sign up, create a project, get API keys, send a test event, verify with a query, and configure identity.
+Teaches the agent how to set up a new WireLog project from scratch: sign in, create a project, get API keys, send a test event, verify with a query, and configure identity.
 
-## Install via Claude Code
+## Install
+
+Claude Code reads your [skills](https://code.claude.com/docs/en/skills) from `~/.claude/skills/`. Copy them there:
 
 ```bash
-/install-skill github.com/wirelogai/wirelog-skills
+git clone --depth 1 https://github.com/wirelogai/wirelog-skills
+mkdir -p ~/.claude/skills
+cp -R wirelog-skills/wirelog* ~/.claude/skills/
 ```
 
-This installs all three skills. The agent activates the relevant skill based on context.
+This installs all three. The agent uses the one that fits the task.
 
-## Manual install
-
-Copy the SKILL.md files to your project's `skills/` directory:
+For one project, copy them to its `.claude/skills/` instead and commit them, so your team gets them too:
 
 ```
-skills/
+.claude/skills/
   wirelog/SKILL.md
   wirelog-instrument/SKILL.md
   wirelog-setup/SKILL.md
 ```
 
-The agent picks up skills from the `skills/` directory automatically.
+Other agents that read `SKILL.md` files have a directory of their own; see their documentation.
 
 ## How it works
 
@@ -87,7 +89,7 @@ User: "What are the top events this week?"
 
 Agent reads: skills/wirelog/SKILL.md
 Agent runs:
-  curl -X POST https://api.wirelog.ai/query \
+  curl -X POST https://wirelog.example.com/query \
     -H "X-API-Key: sk_..." \
     -H "Content-Type: application/json" \
     -d '{"q": "* | last 7d | count by event_type | top 10"}'

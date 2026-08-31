@@ -50,7 +50,8 @@ wl dashboard run --file dashboard.yaml --var range=7d --format markdown
 wl dashboard view --file dashboard.yaml --open
 wl dashboard view --file ./dashboards
 wl dashboard sync --file dashboard.yaml
-wl dashboard sync --file ./dashboards --visibility project
+wl dashboard sync --file ./dashboards
+wl dashboard delete product-growth
 wl dashboard save --file dashboard.yaml --output index.html --mode report
 wl dashboard save --file dashboard.yaml --output - --mode report
 ```
@@ -59,9 +60,11 @@ Use `wl dashboard run` to execute every query and print data without opening a b
 
 Use `wl dashboard view --file ./dashboards` to render a sidebar for all dashboard files in a directory. Root-level `order: 10` controls sidebar order. Local dashboard routes use `/dashboard/<id>`, such as `/dashboard/usage.yaml`; extensionless routes work when unambiguous.
 
-Use `wl dashboard sync --file dashboard.yaml` to store a validated version in the API credential's project. The authenticated workspace switcher includes every project-visible dashboard plus your own personal dashboards. Add root `id`, use `--visibility personal|project`, and use `wl dashboard sync --file ./dashboards --visibility project` when teammates should see every dashboard in a directory. Use the global `--host` flag for self-hosting. Sync creates no standalone or public URL. Projects without a visible dashboard show the starter, preview, and sync workflow in place.
+Use `wl dashboard sync --file dashboard.yaml` to store a validated version in the API credential's project. The workspace switcher in the web UI lists every dashboard in the project. Add a root `id`. The `--visibility` flag only matters to older servers. Use the global `--host` flag to choose a server. Sync creates no standalone or public URL. Projects without a dashboard show the starter, preview, and sync workflow in place.
 
-Use `--mode interactive` only with a query-scoped `aat_` token. Team members should use their own personal query token:
+Use `wl dashboard delete <id>` to delete a synced dashboard and all its versions. Your YAML file stays.
+
+Use `--mode interactive` only with a query-scoped `aat_` token. Never embed an `sk_` key:
 
 ```bash
 export WIRELOG_DASHBOARD_TOKEN=aat_xxx
@@ -82,7 +85,15 @@ Precedence (highest to lowest):
 | 2 | `WIRELOG_API_KEY` / `WIRELOG_HOST` env vars |
 | 3 | `.wirelog.json` in current directory |
 | 4 | `~/.config/wirelog/config.json` |
-| 5 | Default host: `https://api.wirelog.ai` |
+
+The host is your own WireLog server. There is no default: without one, commands
+that need the server fail.
+
+If `.wirelog.json` changes the host, it must also provide its own API key, or
+both values must be explicitly overridden by environment variables or flags.
+The CLI will not forward a global or ambient key to a host selected only by
+repository-local configuration. Unauthenticated commands such as `health`
+never send an API key.
 
 ```bash
 wl config init                     # interactive setup
@@ -100,11 +111,11 @@ Different commands require different API key types. The CLI sends whatever key i
 
 | Command | Required key | Endpoint |
 |---|---|---|
-| `wl query` | personal `aat_` query token or `sk_` | `POST /query` |
+| `wl query` | `aat_` (query scope) or `sk_` | `POST /query` |
 | `wl track` | `pk_`, `sk_`, or `aat_` (track scope) | `POST /track` |
 | `wl identify` | `pk_`, `sk_`, or `aat_` (track scope) | `POST /identify` |
-| `wl gdpr` | `sk_` or service `aat_` (admin scope) | `/api/gdpr/*` |
-| `wl project` | `ak_` (org admin key) | `/api/admin/*` |
+| `wl gdpr` | `sk_` or `aat_` (admin scope) | `/api/gdpr/*` |
+| `wl project` | `ak_` (instance admin key) | `/api/admin/*` |
 | `wl health` | none | `/healthz`, `/readyz` |
 
 ---
@@ -142,7 +153,7 @@ echo "* | last 7d | count" | wl query -
 | `--limit` | `100` | Max rows |
 | `--offset` | `0` | Pagination offset |
 | `--query` | — | Query DSL string; repeat to run a query list |
-| `--concurrency` | `8` | Max concurrent requests for a query list |
+| `--concurrency` | `2` | Max concurrent requests for a query list |
 
 When the argument is `-`, the query is read from stdin. Stdin may contain one query or a newline-separated list.
 
@@ -204,7 +215,7 @@ wl inspect --last 90d   # inspect * | last 90d
 
 ### project
 
-Manage projects via the Admin API. Requires an `ak_` org admin key.
+Manage projects via the Admin API. Requires the `ak_` instance admin key, created under Instance settings in the web UI. New secret keys are printed once.
 
 ```bash
 wl project list
@@ -227,6 +238,8 @@ wl gdpr export <user-id> > user_data.jsonl  # save to file
 wl gdpr delete <user-id>                    # prompts for confirmation
 wl gdpr delete <user-id> --yes              # skip prompt
 ```
+
+Give the ID as it was tracked; `wl` escapes it. `export` writes one JSON object per line, and its `record` is `profile`, `device`, or `event`. It may take up to 30 minutes unless you set `--timeout`. `delete` says how many records it removed, whether it found nothing, and whether the backup bucket still has to record the erasure.
 
 ### health
 

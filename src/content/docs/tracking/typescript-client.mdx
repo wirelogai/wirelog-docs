@@ -8,7 +8,7 @@ Zero runtime dependencies. Uses native `fetch` and Web Crypto. Full TypeScript t
 ## Install
 
 ```bash
-npm install wirelog
+pnpm add wirelog
 ```
 
 ## Quick start (singleton)
@@ -18,11 +18,11 @@ The recommended pattern: import the `wl` singleton, init once, use everywhere.
 ```ts
 import { wl } from "wirelog";
 
-wl.init({ apiKey: "pk_your_public_key" });
+wl.init({ apiKey: "pk_your_public_key", host: "https://wirelog.example.com" });
 
 wl.track({ event_type: "signup", user_id: "u_123", event_properties: { plan: "free" } });
 
-wl.identify({ user_id: "alice@acme.org", user_properties: { plan: "pro" } });
+wl.identify({ user_id: "alice@example.com", user_properties: { plan: "pro" } });
 
 // All subsequent track() calls include user_id automatically
 wl.track({ event_type: "checkout", event_properties: { amount: 42 } });
@@ -39,7 +39,7 @@ In browsers, the client automatically manages identity using the same localStora
 | Storage | Key | Persistence |
 |---|---|---|
 | `device_id` | `wl_did` in localStorage | Permanent until `reset()` |
-| `session_id` | In-memory | Regenerated after 30 minutes of inactivity |
+| `session_id` | `wl_sid` in sessionStorage | Regenerated after 30 minutes of inactivity |
 | `user_id` | `wl_uid` in localStorage | Set via `identify()`, cleared via `reset()` |
 
 Every `track()` call in the browser auto-injects `device_id`, `session_id`, and `user_id`, plus event context (`url`, `language`, `timezone`) and `clientOriginated: true`.
@@ -55,13 +55,14 @@ Both the TypeScript client and the [Script Tag](/tracking/script-tag) read and w
 
 - The Script Tag handles automatic `page_view` tracking and delivery
 - The TypeScript client handles typed event tracking in your React/Vue/Svelte app (with buffered browser `track()` delivery)
-- **Identity is shared.** Calling `identify()` from either SDK persists the `user_id` for both
+- **Identity is shared.** Calling `identify()` from either SDK persists the `user_id` for both, and `reset()` in either signs both out, in every tab
+- **An opt-out is shared.** After `optOut()` in the Script Tag, this client sends nothing either
 
 ```ts
 // Your React app -- the script tag already set up device_id via localStorage
 import { wl } from "wirelog";
 
-wl.init({ apiKey: "pk_your_public_key" });
+wl.init({ apiKey: "pk_your_public_key", host: "https://wirelog.example.com" });
 
 // device_id and session_id are auto-injected, user_id too if identify() was called
 wl.track({ event_type: "feature_used", event_properties: { feature: "export" } });
@@ -79,7 +80,7 @@ resolves synchronously and records exposure asynchronously.
 ```ts
 import { WireLog } from "wirelog";
 
-const wl = new WireLog({ apiKey: "pk_...", environment: "production" });
+const wl = new WireLog({ apiKey: "pk_...", host: "https://wirelog.example.com", environment: "production" });
 await wl.identify({ user_id: "u_123" });
 
 const headline = wl.choice("landing_h1", [
@@ -102,6 +103,7 @@ key rotation:
 ```ts
 const wl = new WireLog({
   apiKey: "pk_...",
+  host: "https://wirelog.example.com",
   choiceSeed: "proj_...",
 });
 ```
@@ -115,7 +117,7 @@ For server-side Node.js, multiple projects, or test isolation, create instances 
 ```ts
 import { WireLog } from "wirelog";
 
-const client = new WireLog({ apiKey: "sk_your_secret_key" });
+const client = new WireLog({ apiKey: "sk_your_secret_key", host: "https://wirelog.example.com" });
 
 await client.track({ event_type: "invoice.paid", user_id: "u_123", event_properties: { amount: 99 } });
 
@@ -130,7 +132,7 @@ console.log(result);
 ```ts
 interface WireLogConfig {
   apiKey?: string;
-  host?: string;    // Defaults to https://api.wirelog.ai
+  host?: string;    // Your WireLog server. Required, unless WIRELOG_HOST is set (Node.js)
   choiceSeed?: string; // Stable choice seed, usually project ID
 }
 
@@ -184,10 +186,10 @@ interface QueryOptions {
 wl.init(config: WireLogConfig): void
 ```
 
-Initialize the singleton. Call once at app startup.
+Initialize the singleton. Call once at app startup. Throws when there is no host.
 
 ```ts
-wl.init({ apiKey: "pk_your_public_key" });
+wl.init({ apiKey: "pk_your_public_key", host: "https://wirelog.example.com" });
 ```
 
 ### track()
@@ -230,12 +232,11 @@ await wl.trackBatch([
 wl.flush(): Promise<TrackResult>
 ```
 
-Flush queued browser `track()` events immediately.
+Send the queued `track()` events immediately.
 
 ```ts
 await wl.flush();
-// Browser: { accepted: N }
-// Node: { accepted: 0 }
+// { accepted: N }
 ```
 
 ### query()
@@ -268,10 +269,12 @@ wl.identify(params: IdentifyParams): Promise<IdentifyResult>
 
 Bind `device_id` to `user_id` and upsert user profile properties. In browsers, persists `user_id` to localStorage so it's shared with the Script Tag.
 
+It never throws, so you don't have to await it. When it fails, it returns `{ ok: false }` and calls `onError`. Later events and choices belong to the user either way.
+
 ```ts
 await wl.identify({
-  user_id: "alice@acme.org",
-  user_properties: { email: "alice@acme.org" },
+  user_id: "alice@example.com",
+  user_properties: { email: "alice@example.com" },
   user_property_ops: {
     $set: { plan: "enterprise" },
     $set_once: { signup_source: "ads" },
@@ -296,17 +299,19 @@ Read-only accessors for the current browser identity. Returns `null` in Node.
 
 ```ts
 console.log(wl.deviceId); // "a1b2c3d4e5f6..."
-console.log(wl.userId);   // "alice@acme.org" or null
+console.log(wl.userId);   // "alice@example.com" or null
 ```
 
 ---
 
 ## Error handling
 
-`trackBatch()`, `identify()`, and `query()` throw `WireLogError` on non-2xx responses.
+`trackBatch()` and `query()` throw `WireLogError` on non-2xx responses, and an ordinary error when the server can't be reached or doesn't answer within 30 seconds, or 60 for a query.
 
-In browsers, `track()` is buffered by default and does not throw transport errors at call time.
+`track()` and `identify()` never throw. Pass `onError` to hear about their failures.
 Use `flush()` when you want to force immediate delivery.
+
+Redirects are never followed, because that would send your key to another address. Set `host` to the final address.
 
 ```ts
 import { wl, WireLogError } from "wirelog";
