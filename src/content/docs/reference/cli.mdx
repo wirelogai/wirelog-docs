@@ -103,6 +103,21 @@ wl config list                     # show all config
 wl config path                     # print file path
 ```
 
+### Cloudflare Access
+
+If your server is behind Cloudflare Access, create a service token there and set
+both halves:
+
+```bash
+export WIRELOG_ACCESS_CLIENT_ID=xxx.access
+export WIRELOG_ACCESS_CLIENT_SECRET=xxx
+```
+
+The CLI sends the token with every request that carries your API key. `health`
+and the connection test in `config init` carry neither, so Access stops them.
+A host that only `.wirelog.json` selects never gets the token: set
+`WIRELOG_HOST` or pass `--host`.
+
 ---
 
 ## Auth key types
